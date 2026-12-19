@@ -1,0 +1,12 @@
+# AI Engine Python dependencies
+# Pinned minor versions for reproducibility; patch versions float freely.
+# NO heavy frameworks (TensorFlow, PyTorch) — laptop constraint.
+
+fastapi==0.111.*
+uvicorn[standard]==0.30.*
+scikit-learn==1.5.*
+joblib==1.4.*
+pandas==2.2.*
+numpy==1.26.*
+pydantic==2.7.*
+matplotlib==3.9.*
