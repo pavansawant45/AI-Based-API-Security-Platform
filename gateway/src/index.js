@@ -160,7 +160,7 @@ async function startServer() {
       console.log('    2. ipFilter       → Blacklist/Whitelist');
       console.log('    3. rateLimiter    → Redis');
       console.log('    4. authenticate   → JWT / API Key');
-      console.log('    5. aiThreatCheck  → [Phase 2 placeholder]');
+      console.log('    5. aiThreatCheck  → AI Engine (Isolation Forest)');
       console.log('    6. rbac + proxy   → Backend services');
       console.log('============================================\n');
     });

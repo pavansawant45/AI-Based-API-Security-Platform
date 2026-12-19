@@ -1,14 +1,18 @@
 # ============================================================
 # API Security Platform — Docker Compose Configuration
 # ============================================================
-# Starts all Phase 1 services: gateway, user-service, order-service,
-# Redis (rate limiting/cache), and MongoDB (persistent storage).
+# Starts all services: gateway, ai-engine, user-service,
+# order-service, Redis (rate limiting/cache), MongoDB (storage).
+#
+# Phase 2 setup (ONE-TIME before first run):
+#   docker-compose run --rm ai-engine python train_model.py
 #
 # Usage:
 #   docker-compose up --build        # Build and start all services
 #   docker-compose up --build -d     # Build and start in detached mode
 #   docker-compose down              # Stop and remove containers
 #   docker-compose logs -f gateway   # Follow gateway logs
+#   docker-compose logs -f ai-engine # Follow AI engine logs
 # ============================================================
 
 version: "3.8"
@@ -51,9 +55,41 @@ services:
       retries: 5
 
   # ──────────────────────────────────────────────
+  # AI Engine — Python/FastAPI Isolation Forest
+  # anomaly scoring service (Phase 2)
+  # IMPORTANT: Run train_model.py once before
+  # starting for the first time:
+  #   docker-compose run --rm ai-engine python train_model.py
+  # ──────────────────────────────────────────────
+  ai-engine:
+    build:
+      context: ./ai-engine
+      dockerfile: Dockerfile
+    container_name: api-security-ai-engine
+    ports:
+      - "${AI_ENGINE_PORT:-8001}:8001"
+    volumes:
+      # Persist the trained model so it survives container restarts.
+      # The model is NOT baked into the image — it is trained separately.
+      - ai_model_data:/app/model
+    environment:
+      - MODEL_FILE=/app/model/isolation_forest.joblib
+      - SCALER_FILE=/app/model/scaler.joblib
+    networks:
+      - api-security-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # ──────────────────────────────────────────────
   # API Gateway — Core security gateway with
   # middleware chain (logging, IP filter, rate
-  # limiting, auth, AI placeholder, RBAC)
+  # limiting, auth, AI threat check, RBAC)
   # ──────────────────────────────────────────────
   gateway:
     build:
@@ -69,6 +105,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      ai-engine:
+        condition: service_started
     networks:
       - api-security-net
     restart: unless-stopped
@@ -116,7 +154,10 @@ networks:
     driver: bridge
 
 # ──────────────────────────────────────────────
-# Persistent volume for MongoDB data
+# Persistent volumes
 # ──────────────────────────────────────────────
 volumes:
   mongodb_data:
+  # Stores the trained Isolation Forest model and scaler.
+  # Persists across container restarts so you don't retrain on every up.
+  ai_model_data:

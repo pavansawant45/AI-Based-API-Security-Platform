@@ -18,14 +18,19 @@ Thumbs.db
 .idea/
 
 # Docker volumes (local data)
-data/
+/data/
 
 # Build artifacts
 dist/
 build/
 
-# Python (ai-engine future)
+# Python (ai-engine)
 __pycache__/
 *.pyc
 .venv/
 venv/
+
+# AI Engine — generated artifacts (reproduce with train_model.py)
+ai-engine/model/*.joblib
+# Generated dataset (reproduce with generate_traffic.py)
+ai-engine/data/synthetic_traffic.csv

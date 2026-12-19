@@ -47,6 +47,16 @@ const config = {
     userService: process.env.USER_SERVICE_URL || 'http://localhost:4001',
     orderService: process.env.ORDER_SERVICE_URL || 'http://localhost:4002',
   },
+
+  // --- Phase 2: AI Engine (Isolation Forest scoring service) ---
+  aiEngine: {
+    // Base URL of the FastAPI service
+    url: process.env.AI_ENGINE_URL || 'http://localhost:8001',
+    // Max ms to wait for a /score response before falling back (FR-3.3)
+    timeoutMs: parseInt(process.env.AI_ENGINE_TIMEOUT_MS, 10) || 500,
+    // Risk score [0-1] above which a request is classified as anomalous
+    riskThreshold: parseFloat(process.env.AI_RISK_THRESHOLD) || 0.6,
+  },
 };
 
 module.exports = config;
