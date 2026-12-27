@@ -2,7 +2,7 @@
 
 An intelligent API gateway that sits between clients and backend services, providing real-time security through authentication, rate limiting, IP filtering, and behavioral analysis.
 
-> **Current Phase:** Phase 1 — Core Gateway (see [PRD](docs/PRD.md) for full project scope)
+> **Current Phase:** Phase 3, Step A — Admin API Backend (see [PRD](docs/PRD.md) for full project scope)
 
 ---
 
@@ -315,7 +315,8 @@ docker-compose down -v
 |-------|--------|-------------|
 | Phase 1 — Core Gateway | ✅ Complete | Auth, logging, rate limiting, IP filtering, RBAC |
 | Phase 2 — AI Integration | ✅ Complete | Isolation Forest model, risk scoring, auto-mitigation, circuit breaker |
-| Phase 3 — Dashboard | ⏳ Planned | React dashboard with 4 pages |
+| Phase 3A — Admin API Backend | ✅ Complete | `/admin` stats, traffic, alerts, blacklist/whitelist CRUD, system health, TTL & normalization switch |
+| Phase 3B — Dashboard & Extended Detection | ⏳ Planned | React dashboard (4 pages), honeypots, temporary IP blocking, additional checks |
 | Phase 4 — Onboarding | ⏳ Planned | Developer self-service API registration |
 
 ---
@@ -595,4 +596,66 @@ Run `python ai-engine/train_model.py` to reproduce these numbers.
 > For the final demo, tune `AI_RISK_THRESHOLD` in `.env` to shift the operating point:
 > - **Raise** (e.g. 0.75) → higher precision (fewer false blocks), lower recall
 > - **Lower** (e.g. 0.45) → higher recall (fewer attacks escape), more false positives
+
+---
+
+## Phase 3 (Step A) — Admin API Backend
+
+Phase 3 Step A adds the backend API required by the upcoming React dashboard,
+mounted at `/admin` on the gateway. All `/admin` routes require authentication
+and the `admin` role (JWT Bearer token or `x-api-key` with role `admin`).
+
+### Design Highlights
+
+- **Isolated from `/api` telemetry:** `/admin` requests bypass `requestLogger`
+  and `aiThreatCheck` so dashboard polling never pollutes behavioral features
+  or triggers false flood alerts.
+- **Separate rate limit:** Uses its own Redis key prefix (`admin_ratelimit:`)
+  and higher default limit (`600` req / `60s`).
+- **Origin-restricted CORS:** Only allows the origin(s) set in
+  `DASHBOARD_ORIGIN` (comma-separated for multiple).
+- **Bounded MongoDB storage:** `request_logs` gets a TTL index controlled by
+  `LOG_RETENTION_DAYS` (default `7` days), plus a `{ timestamp: -1, ip: 1 }`
+  compound index. `security_alerts` gets a `{ createdAt: -1 }` index.
+- **Endpoint normalization switch:** Stores `endpointNormalized` on every
+  `request_logs` document (query stripped, numeric/UUID segments replaced with
+  `:id`). The AI unique-endpoints feature continues using raw `endpoint` unless
+  `NORMALIZE_ENDPOINTS=true` (retraining required before enabling).
+
+### Admin Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/admin/stats/overview?range=24h` | Total requests, status counts (`2xx`, `4xx`, `403`, `429`, `5xx`), AI blocks, active blacklist count, avg AI latency, and threat level (`low`, `elevated`, `high`) |
+| `GET` | `/admin/stats/timeseries?range=24h&bucket=5m` | Bucketed total & blocked request counts via MongoDB aggregation |
+| `GET` | `/admin/traffic` | Paginated `request_logs` (filters: `ip`, `endpoint`, `status`, `from`, `to`, `page`, `limit` max `200`). Raw `headers` are omitted from list responses |
+| `GET` | `/admin/alerts` | Paginated `security_alerts` including `features` and `riskScore` (filters: `minScore`, `ip`, `from`, `to`, `page`, `limit` max `200`) |
+| `GET` | `/admin/alerts/:id` | Single security alert detail with features and risk score |
+| `GET` | `/admin/blacklist` | List blacklist entries with computed `active` status |
+| `POST` | `/admin/blacklist` | Add/update blacklist entry (`{ ip, reason?, expiresAt? }`) |
+| `DELETE` | `/admin/blacklist/:identifier` | Remove blacklist entry by MongoDB `_id` or IP address |
+| `GET` | `/admin/whitelist` | List whitelist entries with computed `active` status |
+| `POST` | `/admin/whitelist` | Add/update whitelist entry (`{ ip, reason?, expiresAt? }`) |
+| `DELETE` | `/admin/whitelist/:identifier` | Remove whitelist entry by MongoDB `_id` or IP address |
+| `GET` | `/admin/system` | Gateway uptime, MongoDB/Redis status, AI engine `/health` probe, threshold, and rate-limit settings |
+
+### New Environment Variables (Phase 3 Step A)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DASHBOARD_ORIGIN` | `http://localhost:5173` | Allowed CORS origin(s) for `/admin` (comma-separated) |
+| `ADMIN_RATE_LIMIT_MAX` | `600` | Max `/admin` requests per window |
+| `ADMIN_RATE_LIMIT_WINDOW_SECONDS` | `60` | Window size (seconds) for `/admin` rate limit |
+| `LOG_RETENTION_DAYS` | `7` | TTL retention (days) for MongoDB `request_logs` |
+| `NORMALIZE_ENDPOINTS` | `false` | Use `endpointNormalized` in AI unique-endpoints feature (**requires model retraining if set to `true`**) |
+
+### Rebuild & Test (Phase 3 Step A)
+
+```powershell
+# Rebuild and restart ONLY the gateway container (avoids rebuilding ai-engine)
+docker compose up -d --build --no-deps gateway
+
+# Run the PowerShell smoke-test script (exercises every /admin endpoint)
+.\scripts\test-admin.ps1
+```
 

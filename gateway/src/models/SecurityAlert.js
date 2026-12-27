@@ -123,4 +123,7 @@ securityAlertSchema.pre('save', function (next) {
   next();
 });
 
+// Index createdAt for efficient alert filtering and overview aggregations
+securityAlertSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('SecurityAlert', securityAlertSchema);

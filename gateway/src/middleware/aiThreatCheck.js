@@ -90,7 +90,13 @@ async function getRequestsPerMinute(clientIp) {
 async function getUniqueEndpointsLast5Min(clientIp) {
   try {
     const since = new Date(Date.now() - 5 * 60 * 1000);
-    const distinctEndpoints = await RequestLog.distinct('endpoint', {
+    // Endpoint normalization switch (NORMALIZE_ENDPOINTS env flag, default false).
+    // IMPORTANT: The Isolation Forest model was trained on raw endpoints (e.g.,
+    // "/api/users/1" and "/api/users/2" count as distinct). Turning
+    // NORMALIZE_ENDPOINTS=true changes this feature's distribution, so the model
+    // MUST be retrained on matching normalized endpoint data before enabling it.
+    const endpointField = config.normalizeEndpoints ? 'endpointNormalized' : 'endpoint';
+    const distinctEndpoints = await RequestLog.distinct(endpointField, {
       ip: clientIp,
       timestamp: { $gte: since },
     });

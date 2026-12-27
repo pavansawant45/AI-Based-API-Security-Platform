@@ -13,6 +13,7 @@
  */
 
 const mongoose = require('mongoose');
+const config = require('../config/index');
 
 const requestLogSchema = new mongoose.Schema(
   {
@@ -29,6 +30,12 @@ const requestLogSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Normalized endpoint path with query stripped and IDs replaced by ":id"
+    // e.g., "/api/users/42?a=1" -> "/api/users/:id"
+    endpointNormalized: {
+      type: String,
+    },
+
     // HTTP method (GET, POST, PUT, DELETE, etc.)
     method: {
       type: String,
@@ -40,11 +47,15 @@ const requestLogSchema = new mongoose.Schema(
       type: Number,
     },
 
-    // When the request was received
+    // Total request duration in milliseconds (gateway entry to response finish)
+    responseTimeMs: {
+      type: Number,
+    },
+
+    // When the request was received (indexed below via TTL index)
     timestamp: {
       type: Date,
       default: Date.now,
-      index: true,   // Indexed for time-range queries (NFR-4)
     },
 
     // Full request headers (stored as a flexible object)
@@ -76,6 +87,17 @@ const requestLogSchema = new mongoose.Schema(
     // Auto-add createdAt and updatedAt fields
     timestamps: true,
   }
+);
+
+// Compound index for dashboard traffic filtering and time-range queries
+requestLogSchema.index({ timestamp: -1, ip: 1 });
+
+// TTL index so request_logs cannot grow unboundedly (default: 7 days)
+// Controlled via LOG_RETENTION_DAYS environment variable.
+const logRetentionSeconds = config.logRetentionDays * 24 * 60 * 60;
+requestLogSchema.index(
+  { timestamp: 1 },
+  { expireAfterSeconds: logRetentionSeconds, name: 'timestamp_ttl_idx' }
 );
 
 module.exports = mongoose.model('RequestLog', requestLogSchema);

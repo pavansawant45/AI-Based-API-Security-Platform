@@ -33,6 +33,14 @@ const whitelistEntrySchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+
+    // Optional expiry timestamp (null = permanent).
+    // NOTE: ipFilter.js is intentionally left unchanged in Phase 3 Step A
+    // so /api behaviour is unaffected; expiry enforcement can be wired in later.
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     collection: 'whitelist',

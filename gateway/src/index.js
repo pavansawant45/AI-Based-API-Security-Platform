@@ -41,6 +41,7 @@ const connectMongoDB = require('./config/db');
 const { requestLogger } = require('./middleware/requestLogger');
 const ipFilter = require('./middleware/ipFilter');
 const rateLimiter = require('./middleware/rateLimiter');
+const adminRateLimiter = require('./middleware/adminRateLimiter');
 const authenticate = require('./middleware/authenticate');
 const aiThreatCheck = require('./middleware/aiThreatCheck');
 const rbac = require('./middleware/rbac');
@@ -48,6 +49,7 @@ const rbac = require('./middleware/rbac');
 // ── Routes ──
 const healthRouter = require('./routes/health');
 const authRouter = require('./routes/auth');
+const adminRouter = require('./routes/admin');
 const { userServiceProxy, orderServiceProxy } = require('./routes/proxy');
 
 // ── Initialize Express ──
@@ -60,8 +62,15 @@ const app = express();
 // Security headers (X-Frame-Options, X-XSS-Protection, etc.)
 app.use(helmet());
 
-// CORS — allow all origins in development
-app.use(cors());
+// CORS — allow all origins for non-/admin routes in development.
+// /admin uses a dedicated origin-restricted CORS policy (DASHBOARD_ORIGIN).
+const defaultCors = cors();
+app.use((req, res, next) => {
+  if (req.path === '/admin' || req.path.startsWith('/admin/')) {
+    return next();
+  }
+  return defaultCors(req, res, next);
+});
 
 // Parse JSON request bodies (needed for POST /auth/token)
 app.use(express.json());
@@ -78,6 +87,41 @@ app.use('/', healthRouter);
 
 // Token generation — must be accessible to get a token
 app.use('/auth', authRouter);
+
+// ============================================================
+// ADMIN API (Phase 3 — Step A: dashboard backend)
+// ============================================================
+// Protected by JWT / API key auth + admin role, with its own
+// higher rate limit (separate Redis key prefix) and strict
+// CORS (DASHBOARD_ORIGIN).
+// Intentionally bypasses requestLogger and aiThreatCheck so
+// dashboard polling never pollutes behavioral features for
+// the admin IP or triggers false flood alerts.
+// ============================================================
+
+const allowedDashboardOrigins = config.dashboardOrigin
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const adminCors = cors({
+  origin: allowedDashboardOrigins.length === 1
+    ? allowedDashboardOrigins[0]
+    : allowedDashboardOrigins,
+  methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key'],
+});
+
+app.options('/admin', adminCors);
+app.options('/admin/*', adminCors);
+app.use(
+  '/admin',
+  adminCors,
+  adminRateLimiter,
+  authenticate,
+  rbac(['admin']),
+  adminRouter
+);
 
 // ============================================================
 // SECURITY MIDDLEWARE CHAIN (applied to protected routes)
@@ -141,6 +185,9 @@ async function startServer() {
     // Connect to MongoDB (with retry logic)
     await connectMongoDB();
 
+    // Ensure required indexes and TTL retention on request_logs
+    await connectMongoDB.ensureIndexes();
+
     // Redis connects automatically via ioredis (see config/redis.js)
 
     // Start listening
@@ -154,6 +201,9 @@ async function startServer() {
       console.log(`  Redis       : ${config.redis.host}:${config.redis.port}`);
       console.log(`  User Svc    : ${config.services.userService}`);
       console.log(`  Order Svc   : ${config.services.orderService}`);
+      console.log(`  Dashboard   : ${config.dashboardOrigin}`);
+      console.log(`  Log TTL     : ${config.logRetentionDays} days`);
+      console.log(`  Norm Paths  : ${config.normalizeEndpoints}`);
       console.log('============================================');
       console.log('  Middleware chain:');
       console.log('    1. requestLogger  → MongoDB');

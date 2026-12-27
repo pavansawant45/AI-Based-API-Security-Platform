@@ -36,11 +36,34 @@ const config = {
     port: parseInt(process.env.REDIS_PORT, 10) || 6379,
   },
 
-  // --- Rate Limiting ---
+  // --- Rate Limiting (for /api traffic) ---
   rateLimit: {
     max: parseInt(process.env.RATE_LIMIT_MAX, 10) || 100,       // Max requests per window
     windowSeconds: parseInt(process.env.RATE_LIMIT_WINDOW_SECONDS, 10) || 60, // Window size in seconds
   },
+
+  // --- Admin API Rate Limiting (higher limit for dashboard polling) ---
+  adminRateLimit: {
+    max: parseInt(process.env.ADMIN_RATE_LIMIT_MAX, 10) || 600,
+    windowSeconds: parseInt(process.env.ADMIN_RATE_LIMIT_WINDOW_SECONDS, 10) || 60,
+  },
+
+  // --- Phase 3: Dashboard CORS & Log Retention ---
+  // Origin(s) allowed to call /admin from a browser (comma-separated for multiple)
+  dashboardOrigin: process.env.DASHBOARD_ORIGIN || 'http://localhost:5173',
+
+  // TTL retention for request_logs in days (keeps MongoDB bounded on small hosts)
+  logRetentionDays: (() => {
+    const parsed = parseInt(process.env.LOG_RETENTION_DAYS, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 7;
+  })(),
+
+  // --- Endpoint Normalization Switch ---
+  // When false (default), AI unique-endpoints feature uses raw endpoint strings
+  // (matching the data the current Isolation Forest model was trained on).
+  // When true, it uses endpointNormalized — REQUIRES retraining the model on
+  // matching normalized data before enabling in production.
+  normalizeEndpoints: process.env.NORMALIZE_ENDPOINTS === 'true',
 
   // --- Backend Service URLs (for proxy routing) ---
   services: {

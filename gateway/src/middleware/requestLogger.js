@@ -18,6 +18,7 @@
 
 const RequestLog = require('../models/RequestLog');
 const { generateFingerprint } = require('../utils/fingerprint');
+const { normalizeEndpoint } = require('../utils/normalizeEndpoint');
 
 /**
  * Extract the real client IP address.
@@ -42,6 +43,7 @@ function getClientIp(req) {
  * checks — so that even blocked requests are logged.
  */
 function requestLogger(req, res, next) {
+  const startNs = process.hrtime.bigint();
   const clientIp = getClientIp(req);
 
   // Attach IP to request for use by downstream middleware
@@ -55,15 +57,18 @@ function requestLogger(req, res, next) {
   const logEntry = {
     ip: clientIp,
     endpoint: req.originalUrl,
+    endpointNormalized: normalizeEndpoint(req.originalUrl),
     method: req.method,
     timestamp: new Date(),
     headers: req.headers,
     fingerprint: fingerprint,
   };
 
-  // Capture the response status code after the response is sent
+  // Capture the response status code and latency after the response is sent
   res.on('finish', () => {
+    const elapsedMs = Number(process.hrtime.bigint() - startNs) / 1e6;
     logEntry.statusCode = res.statusCode;
+    logEntry.responseTimeMs = Math.round(elapsedMs * 100) / 100;
 
     // Include authenticated user info if available
     if (req.user) {

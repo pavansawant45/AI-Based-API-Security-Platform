@@ -32,10 +32,11 @@ services:
     networks:
       - api-security-net
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   # ──────────────────────────────────────────────
   # Redis — In-memory store for rate limit counters,
@@ -49,10 +50,11 @@ services:
     networks:
       - api-security-net
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   # ──────────────────────────────────────────────
   # AI Engine — Python/FastAPI Isolation Forest
@@ -79,8 +81,7 @@ services:
       - api-security-net
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "python", "-c",
-             "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')" ]
       interval: 15s
       timeout: 5s
       start_period: 30s
@@ -157,7 +158,7 @@ networks:
 # Persistent volumes
 # ──────────────────────────────────────────────
 volumes:
-  mongodb_data:
-  # Stores the trained Isolation Forest model and scaler.
+  mongodb_data: # Stores the trained Isolation Forest model and scaler.
+
   # Persists across container restarts so you don't retrain on every up.
   ai_model_data:
