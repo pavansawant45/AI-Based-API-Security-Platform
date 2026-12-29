@@ -2,7 +2,7 @@
 
 An intelligent API gateway that sits between clients and backend services, providing real-time security through authentication, rate limiting, IP filtering, and behavioral analysis.
 
-> **Current Phase:** Phase 3, Step A — Admin API Backend (see [PRD](docs/PRD.md) for full project scope)
+> **Current Phase:** Phase 3B — React Dashboard Complete (see [PRD](docs/PRD.md) for full project scope)
 
 ---
 
@@ -316,7 +316,8 @@ docker-compose down -v
 | Phase 1 — Core Gateway | ✅ Complete | Auth, logging, rate limiting, IP filtering, RBAC |
 | Phase 2 — AI Integration | ✅ Complete | Isolation Forest model, risk scoring, auto-mitigation, circuit breaker |
 | Phase 3A — Admin API Backend | ✅ Complete | `/admin` stats, traffic, alerts, blacklist/whitelist CRUD, system health, TTL & normalization switch |
-| Phase 3B — Dashboard & Extended Detection | ⏳ Planned | React dashboard (4 pages), honeypots, temporary IP blocking, additional checks |
+| Phase 3B — React Dashboard | ✅ Complete | 4-page React/Vite/Recharts UI served by Nginx on `:5173` |
+| Phase 3C — Extended Detection & Alerting | ⏳ Planned | Honeypots, temporary IP auto-blocking, BOLA/business-flow checks, email/Slack alerts |
 | Phase 4 — Onboarding | ⏳ Planned | Developer self-service API registration |
 
 ---
@@ -657,5 +658,62 @@ docker compose up -d --build --no-deps gateway
 
 # Run the PowerShell smoke-test script (exercises every /admin endpoint)
 .\scripts\test-admin.ps1
+```
+
+---
+
+## Phase 3 (Step B) — React Dashboard
+
+Phase 3B adds a lightweight React admin dashboard in `dashboard/` built with
+**Vite**, **React Router**, and **Recharts** (no extra UI library), served via
+`nginx:alpine` on host port `5173` (matching `DASHBOARD_ORIGIN`).
+
+### Features
+
+- **Sign-in (`/login`):** Prompts for the admin API key, validates it against
+  `GET /admin/system`, and stores it only in React memory and `sessionStorage`
+  (never `localStorage`, never hard-coded). Shows clear errors for `401` and
+  `403`.
+- **Overview (`/`):** KPI cards (total requests, blocked by AI, rate-limited
+  429, active blacklist, average AI latency, threat-level badge), Recharts line
+  chart (`1h`, `24h`, `7d`), and the 5 latest alerts.
+- **Live Traffic (`/traffic`):** Filterable by IP, endpoint, status, and time
+  range, with pagination, color-coded status badges, and a Pause/Resume polling
+  toggle.
+- **Alerts (`/alerts`):** Filterable by min risk score, IP, and time range,
+  with a detail panel showing the risk score vs threshold, the 6 behavioral
+  features, and triggered reasons (high request rate, many endpoints, failed
+  logins, sequential IDs).
+- **Admin (`/admin`):** Blacklist and whitelist tables with add (IP, reason,
+  optional expiry) and confirmed remove controls, plus a system health and
+  configuration panel.
+- **Hardware-friendly polling:** Polls every 10–15s, pauses when the browser
+  tab is hidden, and automatically slows down (exponential backoff up to 60s)
+  if the gateway returns HTTP `429`.
+
+### Build & Open the Dashboard
+
+```powershell
+# Build and start ONLY the dashboard container (reuses node:18-alpine layer)
+docker compose up -d --build --no-deps dashboard
+
+# Open in browser
+start http://localhost:5173
+```
+
+To point the dashboard at a different gateway URL, set `VITE_GATEWAY_URL`
+before building:
+
+```powershell
+$env:VITE_GATEWAY_URL = "http://localhost:3000"
+docker compose up -d --build --no-deps dashboard
+```
+
+For local Vite development (without Docker):
+
+```powershell
+cd dashboard
+npm install
+npm run dev
 ```
 

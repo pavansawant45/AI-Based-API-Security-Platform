@@ -203,7 +203,8 @@ This scope is aligned to the **OWASP API Security Top 10 (2023)** industry stand
 | **Phase 1 — Core Gateway** | Month 1–2 | Gateway with auth, logging, rate limiting; synthetic traffic generator (normal + attack) | ✅ Complete |
 | **Phase 2 — AI Integration** | Month 3–4 | Isolation Forest model trained/tested; risk scoring integrated into gateway; auto-mitigation logic; circuit breaker | ✅ Complete |
 | **Phase 3A — Admin API Backend** | Month 5 | `/admin` stats/timeseries/traffic/alerts/blacklist/whitelist/system API, TTL & query indexes, endpoint normalization switch | ✅ Complete |
-| **Phase 3B — Extended Detection & Dashboard** | Month 5 | BOLA and sensitive business flow detection; honeypots; temporary IP blocking; custom React dashboard (4 pages); alerting (email/Slack) | ⏳ Planned |
+| **Phase 3B — React Dashboard** | Month 5 | Custom React/Vite/Recharts dashboard (Sign In, Overview, Live Traffic, Alerts, Admin) served via Nginx on `:5173` | ✅ Complete |
+| **Phase 3C — Extended Detection & Alerting** | Month 5 | BOLA and sensitive business flow detection; honeypots; temporary IP auto-blocking; alerting (email/Slack) | ⏳ Planned |
 | **Phase 4 — Onboarding & Finalization** | Month 6 | Developer onboarding flow; per-API dashboard scoping; end-to-end testing; live demo preparation; documentation | ⏳ Planned |
 
 ---

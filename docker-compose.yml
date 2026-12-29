@@ -147,6 +147,26 @@ services:
       - api-security-net
     restart: unless-stopped
 
+  # ──────────────────────────────────────────────
+  # React Dashboard — Admin monitoring UI (Phase 3B)
+  # Multi-stage build: node builds static files,
+  # nginx serves them on port 80 (host 5173).
+  # ──────────────────────────────────────────────
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+      args:
+        VITE_GATEWAY_URL: ${VITE_GATEWAY_URL:-http://localhost:3000}
+    container_name: api-security-dashboard
+    ports:
+      - "5173:80"
+    depends_on:
+      - gateway
+    networks:
+      - api-security-net
+    restart: unless-stopped
+
 # ──────────────────────────────────────────────
 # Shared network for inter-service communication
 # ──────────────────────────────────────────────
